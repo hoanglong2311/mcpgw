@@ -1,221 +1,327 @@
+<div align="center">
+
 # mcpctl
 
-Gateway MCP chạy local trên macOS. Mỗi MCP server stdio (Jira, GitLab, MongoDB, MySQL…) chỉ được khai báo **một lần** trong `~/.config/mcpctl/config.toml`. Một daemon dưới launchd giữ các server này và expose mỗi cái thành một endpoint Streamable HTTP `http://127.0.0.1:8765/s/<name>`. Mọi MCP client (Claude Code, Codex, Grok, Hermes, Orca, Claude Desktop) đều trỏ về cùng URL đó.
+**One local MCP gateway for all your AI coding clients on macOS.**
 
-Lợi ích:
-- Mỗi server chỉ có một process dùng chung cho mọi client, thay vì mỗi phiên agent spawn một bản `npx`/`uvx` riêng.
-- Token nằm trong macOS Keychain. Không còn token inline trong `~/.claude.json` hay `~/.codex/config.toml`.
-- Bật/tắt/restart server bằng CLI hoặc menu bar, không phải sửa config của từng client.
-- Gateway chỉ listen trên loopback.
+Declare every stdio MCP server once, keep secrets in macOS Keychain, and share a single process across Claude Code, Codex, Grok, Hermes, Orca, and Claude Desktop.
 
-## Yêu cầu
+[![CI](https://github.com/hoanglong2311/mcpgw/actions/workflows/ci.yml/badge.svg)](https://github.com/hoanglong2311/mcpgw/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/hoanglong2311/mcpgw)](https://github.com/hoanglong2311/mcpgw/releases)
+[![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Platform](https://img.shields.io/badge/macOS-13%2B-000000?logo=apple&logoColor=white)](#requirements)
+[![License](https://img.shields.io/github/license/hoanglong2311/mcpgw)](LICENSE)
 
-- macOS 13+ (Apple Silicon hoặc Intel).
-- Runtime mà các MCP server cần: thường là `node` (cho `npx`) và `uv` (cho `uvx`).
+**English** · [Tiếng Việt](README.vi.md)
+
+</div>
+
+---
+
+## Why mcpctl?
+
+Running multiple AI agents (Claude Code, Codex, Grok, Hermes, Orca, Claude Desktop) with stdio MCP servers (`npx`, `uvx`) quickly gets messy:
+
+| Without `mcpctl` | With `mcpctl` |
+| --- | --- |
+| Every agent session spawns its own `npx`/`uvx` child processes (RAM spikes & orphan processes) | **One shared process per MCP server**, managed cleanly by a lightweight `launchd` daemon |
+| API tokens duplicated in plaintext across `~/.claude.json`, `~/.codex/config.toml`, etc. | **Zero plaintext tokens in client configs** — secrets live in macOS Keychain |
+| Enabling, disabling, or restarting a server means editing multiple client config files | **One click in the menu bar** (`mcpctl-tray`) or `mcpctl enable/disable/restart` |
+| Heavyweight Docker / Postgres stacks just to proxy local tools | **Single static Go binary**, loopback-only (`127.0.0.1`), no Docker, no telemetry |
+
+> **Note:** The repository is named `mcpgw` (MCP Gateway); the CLI binary is `mcpctl` and the optional macOS menu bar app is `mcpctl-tray`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Clients["AI Clients"]
+        CC["Claude Code"]
+        CX["Codex CLI"]
+        GK["Grok CLI"]
+        HM["Hermes / Orca"]
+        CD["Claude Desktop\n(via mcpctl connect)"]
+    end
+
+    subgraph Daemon["mcpctl daemon (launchd · 127.0.0.1:8765)"]
+        GW["Streamable HTTP\n/s/&lt;name&gt;"]
+        CTL["Control Socket"]
+    end
+
+    TRAY["mcpctl-tray\n(macOS Menu Bar)"]
+    KC["macOS Keychain"]
+
+    subgraph Upstreams["Shared stdio MCP Upstreams (1 process each)"]
+        S1["atlassian (uvx)"]
+        S2["gitlab (npx)"]
+        S3["mongodb / mysql (npx)"]
+    end
+
+    CC & CX & GK & HM & CD --> GW
+    TRAY --> CTL
+    GW --> S1 & S2 & S3
+    KC -. "keychain_env" .-> GW
+```
+
+## Features
+
+- **Single process per upstream** — multiplexes sessions across clients with lazy startup (`idle` until first client connects) and proper process-group cleanup.
+- **Streamable HTTP endpoints** — exposes each configured server at `http://127.0.0.1:8765/s/<name>`, plus a built-in stdio bridge (`mcpctl connect <name>`) for Claude Desktop.
+- **macOS Keychain integration** — map environment variables via `keychain_env` and store secrets once with `mcpctl secret set`; no tokens in config files.
+- **Live control without restarts** — hot-toggle (`enable`/`disable`), `restart`, and `reload` config via CLI or the native macOS menu bar app (`mcpctl-tray`).
+- **Client snippet generator** — `mcpctl clients <client>` prints ready-to-use configs for Claude Code, Codex, Grok, Hermes, Orca, and Claude Desktop.
+- **Loopback-only & auditable** — binds strictly to `127.0.0.1`, rotating logs (`5 MiB`), zero telemetry, no external database or container runtime.
+
+## Requirements
+
+- **macOS 13+** (Apple Silicon or Intel)
+- Runtimes required by your upstream MCP servers (typically `node` for `npx` and `uv` for `uvx`):
   ```sh
   brew install node uv
   ```
-- Chỉ cần Go 1.27+ khi build từ source (`brew install go`).
+- **Go 1.27+** only if installing with `go install` or building from source (`brew install go`).
 
-## Cài đặt
+## Installation
 
-### Cách 1 — tải bản release (không cần Go)
+### Option 1 — Prebuilt Release (recommended, no Go required)
 
-Tải `mcpctl_<version>_darwin_arm64.tar.gz` (Apple Silicon) hoặc `..._darwin_amd64.tar.gz` (Intel) từ [Releases](https://github.com/hoanglong2311/mcpgw/releases):
+Download `mcpctl_<version>_darwin_arm64.tar.gz` (Apple Silicon) or `mcpctl_<version>_darwin_amd64.tar.gz` (Intel) from [Releases](https://github.com/hoanglong2311/mcpgw/releases):
 
 ```sh
 tar -xzf mcpctl_*_darwin_*.tar.gz && cd mcpctl_*_darwin_*/
-xattr -dr com.apple.quarantine mcpctl mcpctl-tray.app   # binary chưa notarize
+xattr -dr com.apple.quarantine mcpctl mcpctl-tray.app   # binaries are not notarized
 mkdir -p ~/.local/bin ~/Applications
 install -m 755 mcpctl ~/.local/bin/mcpctl
 cp -R mcpctl-tray.app ~/Applications/
 ```
 
-### Cách 2 — `go install`
+### Option 2 — `go install`
 
 ```sh
-go install github.com/hoanglong2311/mcpgw/cmd/mcpctl@latest        # vào $(go env GOPATH)/bin, thường là ~/go/bin
-go install github.com/hoanglong2311/mcpgw/cmd/mcpctl-tray@latest   # menu bar, tuỳ chọn
+go install github.com/hoanglong2311/mcpgw/cmd/mcpctl@latest
+go install github.com/hoanglong2311/mcpgw/cmd/mcpctl-tray@latest   # optional menu bar binary
 ```
 
-Cách này chỉ ra binary, không có file config mẫu (lấy config ở bước Setup). `mcpctl-tray` cài theo cách này là binary trần, không có `.app`, nên không dùng được **Start at login**. Muốn có mục đó thì lấy `mcpctl-tray.app` từ bản release (Cách 1). Nếu `mcpctl` báo `command not found`, thêm `export PATH="$HOME/go/bin:$PATH"` vào `~/.zshrc`.
+> `go install` installs standalone binaries into `$(go env GOPATH)/bin` (usually `~/go/bin`) without `config.example.toml` or the `.app` bundle. To use **Start at login** in the menu bar app, install `mcpctl-tray.app` from Option 1 or Option 3. If `mcpctl` is not found, add `export PATH="$HOME/go/bin:$PATH"` to `~/.zshrc`.
 
-### Cách 3 — build từ source
+### Option 3 — Build from source
 
 ```sh
 git clone https://github.com/hoanglong2311/mcpgw.git && cd mcpgw
-make install        # bin/mcpctl → ~/.local/bin/mcpctl (đổi bằng PREFIX=...)
-make install-app    # mcpctl-tray.app (ký adhoc) → ~/Applications
+make install        # bin/mcpctl -> ~/.local/bin/mcpctl (override with PREFIX=...)
+make install-app    # ad-hoc signed mcpctl-tray.app -> ~/Applications
 ```
 
-Thêm `~/.local/bin` vào `PATH` nếu chưa có. Đặt binary ở chỗ cố định **trước** khi chạy `mcpctl daemon install`, vì LaunchAgent lưu đường dẫn tuyệt đối của binary lúc cài.
+> **Tip:** Make sure `~/.local/bin` is in your `PATH` and keep `mcpctl` at a stable location **before** running `mcpctl daemon install`, since the generated LaunchAgent stores the binary's absolute path.
 
-## Setup
+## Quick Start
 
-**1. Config.** Tải file mẫu về, rồi sửa lại: URL, username, chỉ giữ server mình dùng. Cách này dùng được với cả ba cách cài ở trên.
+### 1. Create your config
+
+Fetch the example config and edit it to keep only the servers you use:
 
 ```sh
 mkdir -p ~/.config/mcpctl
-curl -fsSL https://raw.githubusercontent.com/hoanglong2311/mcpgw/main/config.example.toml -o ~/.config/mcpctl/config.toml
+curl -fsSL https://raw.githubusercontent.com/hoanglong2311/mcpgw/main/config.example.toml \
+  -o ~/.config/mcpctl/config.toml
 chmod 600 ~/.config/mcpctl/config.toml
 ```
 
-Nếu team của bạn có sẵn repo config dùng chung thì lấy file từ repo đó thay cho file mẫu.
+Key config rules:
+- **Server names:** `[a-z0-9-]`, max 32 characters (becomes `/s/<name>`).
+- **`command`:** prefer absolute paths. On Intel Macs, use `/usr/local/bin/...` instead of `/opt/homebrew/bin/...`.
+- **`env` vs `keychain_env`:** keep non-sensitive values in `env`; map secrets in `keychain_env` as `"service/account"`.
+- **`enabled = false`:** declare a server without starting it until enabled.
 
-- Tên server: `[a-z0-9-]`, tối đa 32 ký tự. Tên này là path trong URL `/s/<name>`.
-- `command` nên ghi đường dẫn tuyệt đối. Mac Intel dùng `/usr/local/bin/...` thay cho `/opt/homebrew/bin/...`.
-- `env` chứa giá trị không bí mật. `keychain_env` map tên biến môi trường sang `service/account` trong Keychain.
-- `enabled = false` để khai báo server nhưng chưa chạy.
+### 2. Store secrets in macOS Keychain
 
-**2. Secret.** Mỗi ref trong `keychain_env` cần được lưu một lần. Lệnh sẽ hỏi giá trị, không echo ra màn hình:
+Run `mcpctl secret set` once for each entry referenced in `keychain_env` (input is hidden):
 
 ```sh
 mcpctl secret set mcpctl/jira-pat
 mcpctl secret set mcpctl/gitlab-pat
 ```
 
-Secret được lưu với ACL cho `/usr/bin/security`, nên daemon dưới launchd đọc được mà không bật prompt.
+Secrets are saved with an ACL permitting `/usr/bin/security`, so the `launchd` daemon can read them without interactive prompts.
 
-**3. Daemon.**
+### 3. Install and start the daemon
 
 ```sh
-mcpctl daemon install     # tạo ~/Library/LaunchAgents/local.mcpctl.plist và start
-mcpctl status             # mọi server phải ở ready hoặc idle, cột ERROR là "-"
+mcpctl daemon install   # writes ~/Library/LaunchAgents/local.mcpctl.plist and starts it
+mcpctl status           # all enabled servers should be ready or idle, ERROR "-"
 ```
 
-**4. Nối client.** Mỗi server có một URL `http://127.0.0.1:8765/s/<name>`. Lấy danh sách tên server bằng `mcpctl list`. Client nào cũng làm theo 5 bước:
+### 4. Connect your AI clients
 
-1. Backup file config của client.
-2. Nếu client đã khai báo server cùng tên theo kiểu stdio cũ (`npx`/`uvx` + token inline) thì **xoá entry đó trước**.
-3. Thêm entry HTTP trỏ về gateway.
-4. Kiểm tra lại bằng lệnh `list` của client.
-5. Mở **phiên mới**. Phiên đang mở vẫn giữ process cũ.
+Every server is exposed at `http://127.0.0.1:8765/s/<name>` (run `mcpctl list` to see names).
 
-`mcpctl clients <client>` in sẵn snippet đúng định dạng của từng client, dùng tên và URL lấy từ config của mình.
+For any client:
+1. Back up the client's config file.
+2. **Remove** any existing stdio entry with the same server name.
+3. Add the gateway HTTP URL (use `mcpctl clients <client>` to generate exact snippets).
+4. Verify with the client's `mcp list` command.
+5. Open a **new session** (already-open sessions keep their old child processes).
 
-#### Claude Code
+<details>
+<summary><strong>Claude Code</strong></summary>
 
 ```sh
 cp -p ~/.claude.json ~/.claude.json.bak
 
-claude mcp remove gitlab -s user                  # chỉ khi đã có bản stdio cũ cùng tên
+claude mcp remove gitlab -s user                  # only if an old stdio entry exists
 claude mcp add --transport http --scope user gitlab http://127.0.0.1:8765/s/gitlab
 
 claude mcp list                                   # gitlab: http://127.0.0.1:8765/s/gitlab (HTTP) - ✔ Connected
 ```
 
-Thêm tất cả server một lần (sau khi đã xoá các entry trùng tên): `mcpctl clients claude-code | sh`.
+Or add all configured servers at once (after removing duplicates):
 
-#### Codex CLI
+```sh
+mcpctl clients claude-code | sh
+```
+
+</details>
+
+<details>
+<summary><strong>Codex CLI</strong></summary>
 
 ```sh
 cp -p ~/.codex/config.toml ~/.codex/config.toml.bak
 
-codex mcp remove gitlab                           # chỉ khi đã có bản stdio cũ cùng tên
+codex mcp remove gitlab                           # only if an old stdio entry exists
 codex mcp add gitlab --url http://127.0.0.1:8765/s/gitlab
 
 codex mcp list
 ```
 
-Hoặc dán output của `mcpctl clients codex` vào `~/.codex/config.toml`.
+Or paste the output of `mcpctl clients codex` into `~/.codex/config.toml`.
 
-#### Grok CLI
+</details>
+
+<details>
+<summary><strong>Grok CLI</strong></summary>
 
 ```sh
 cp -p ~/.grok/config.toml ~/.grok/config.toml.bak
 
-grok mcp remove gitlab                            # chỉ khi đã có bản stdio cũ cùng tên
+grok mcp remove gitlab                            # only if an old stdio entry exists
 grok mcp add --scope user gitlab http://127.0.0.1:8765/s/gitlab
 
 grok mcp list
 ```
 
-Grok tự đọc thêm MCP server từ config của Claude Code. Để không bị trùng server, thêm đoạn sau vào `~/.grok/config.toml`:
+Grok also imports MCP servers from Claude Code by default. To avoid duplicates, disable compatibility import in `~/.grok/config.toml`:
 
 ```toml
 [compat.claude]
 mcps = false
 ```
 
-Chạy `grok inspect` trong một repo để xem Grok đang nạp server từ nguồn nào. Output của `mcpctl clients grok` có sẵn cả hai phần trên.
+`mcpctl clients grok` prints both the server entries and the `[compat.claude]` block. Run `grok inspect` inside a repo to verify where servers are loaded from.
 
-#### Hermes
+</details>
+
+<details>
+<summary><strong>Hermes</strong></summary>
 
 ```sh
-hermes mcp remove gitlab                          # chỉ khi đã có bản cũ cùng tên
+hermes mcp remove gitlab                          # only if an old entry exists
 hermes mcp add gitlab --url http://127.0.0.1:8765/s/gitlab
 hermes mcp test gitlab
 ```
 
-Hoặc dán output của `mcpctl clients hermes` vào `~/.hermes/config.yaml`.
+Or paste the output of `mcpctl clients hermes` into `~/.hermes/config.yaml`.
 
-#### Orca
+</details>
 
-Dán output của `mcpctl clients orca` (TOML `[mcp_servers.*]`) vào phần MCP settings của Orca.
+<details>
+<summary><strong>Orca</strong></summary>
 
-#### Claude Desktop
+Paste the output of `mcpctl clients orca` (TOML `[mcp_servers.*]`) into Orca's MCP settings.
 
-Claude Desktop chỉ chạy được MCP stdio, nên `mcpctl connect <name>` làm cầu nối stdio sang gateway. Dán output của `mcpctl clients claude-desktop` vào `mcpServers` trong `~/Library/Application Support/Claude/claude_desktop_config.json`, rồi tắt hẳn Claude Desktop và mở lại.
+</details>
 
-Sau khi mọi client đã chạy ổn qua gateway: xoá token inline còn sót trong file config cũ của client, và xoá các file `.bak` có chứa token.
+<details>
+<summary><strong>Claude Desktop</strong></summary>
 
-**5. Menu bar app `mcpctl-tray` (tuỳ chọn, nên dùng).** Đây là icon trên menu bar để xem và điều khiển gateway, khỏi phải mở terminal. Tray chỉ là giao diện, nói chuyện với daemon qua control socket. Tắt tray thì gateway **vẫn chạy**.
+Claude Desktop requires stdio MCP servers. Use `mcpctl connect <name>` as a lightweight stdio-to-HTTP bridge:
 
-```sh
-open ~/Applications/mcpctl-tray.app      # cài theo Cách 1 hoặc make install-app
-~/go/bin/mcpctl-tray &                   # cài theo Cách 2 (go install)
-```
+Paste the output of `mcpctl clients claude-desktop` into `mcpServers` inside `~/Library/Application Support/Claude/claude_desktop_config.json`, then fully quit and reopen Claude Desktop.
 
-Bật **Start at login** ngay trong menu để lần sau tự mở (cần bản `.app`, macOS 13+). Nếu macOS báo app "is damaged" thì chạy `xattr -dr com.apple.quarantine ~/Applications/mcpctl-tray.app`.
+</details>
 
-| Mục trong menu | Tác dụng |
-|---|---|
-| `Gateway: running on 127.0.0.1:8765` | Trạng thái daemon. Nếu là `stopped`/`unreachable` thì có thêm mục **Start gateway** (cần đã chạy `mcpctl daemon install`) |
-| `✓ <server> — ready pid … · N sessions` | Mỗi dòng một server. Dấu ✓ là đang bật, bấm vào để bật/tắt (giống `mcpctl enable/disable`). `idle` là chưa có client nào nối vào, process sẽ được khởi động khi có client đầu tiên. Nếu server lỗi, lỗi hiện ngay bên dưới, kèm thời gian retry |
-| **Restart ›** | Restart một server, ví dụ sau khi đổi secret |
-| **Copy URL ›** | Copy `http://127.0.0.1:8765/s/<name>` để dán vào config client |
-| **Reload config** | Đọc lại `config.toml` sau khi sửa (giống `mcpctl reload`) |
-| **Open config** / **Open logs folder** | Mở `~/.config/mcpctl/config.toml` / `~/.local/state/mcpctl/logs` |
-| **Start at login** | Tự mở tray khi đăng nhập macOS |
-| **Quit tray** | Chỉ tắt icon, **không** tắt gateway. Muốn tắt hẳn gateway thì chạy `mcpctl daemon uninstall` |
+> Once everything works through the gateway, remove leftover inline tokens from old client configs and delete `.bak` files containing secrets.
 
-## Dùng hằng ngày
+### 5. Launch the Menu Bar app (optional, recommended)
+
+`mcpctl-tray` gives you a macOS menu bar UI to monitor and control the gateway without opening a terminal. It talks to the daemon over the local control socket — quitting the tray **does not** stop the gateway.
 
 ```sh
-mcpctl status                 # trạng thái daemon + từng server
-mcpctl list                   # server đã khai báo (chạy được khi daemon tắt)
-mcpctl enable|disable <name>
-mcpctl restart <name>         # sau khi đổi secret của server đó
-mcpctl reload                 # sau khi sửa config.toml
-mcpctl daemon status
+open ~/Applications/mcpctl-tray.app   # installed via Option 1 or `make install-app`
+~/go/bin/mcpctl-tray &                # installed via Option 2 (`go install`)
 ```
 
-Log: `~/.local/state/mcpctl/logs/daemon.log` (xoay vòng 5 MiB), `launchd.out` / `launchd.err` nằm cùng thư mục.
+Enable **Start at login** directly in the menu (requires the `.app` bundle on macOS 13+).
 
-## Gỡ cài đặt
+| Menu Item | Action |
+| --- | --- |
+| `Gateway: running on 127.0.0.1:8765` | Shows daemon status. When `stopped`/`unreachable`, offers **Start gateway** (requires `mcpctl daemon install`). |
+| `✓ <server> — ready pid … · N sessions` | Toggle individual servers on/off (`idle` means waiting for the first client; errors show inline with retry backoff). |
+| **Restart ›** | Restart a single server (e.g. after rotating a Keychain secret). |
+| **Copy URL ›** | Copy `http://127.0.0.1:8765/s/<name>` to clipboard. |
+| **Reload config** | Reload `config.toml` without restarting the daemon (`mcpctl reload`). |
+| **Open config** / **Open logs folder** | Open `~/.config/mcpctl/config.toml` or `~/.local/state/mcpctl/logs`. |
+| **Start at login** | Launch `mcpctl-tray.app` automatically on macOS login. |
+| **Quit tray** | Exits the menu bar icon only. Run `mcpctl daemon uninstall` to stop the gateway. |
+
+## Daily Usage
+
+```sh
+mcpctl status                 # daemon + per-server status (supports --json)
+mcpctl list                   # configured servers (works even when daemon is stopped)
+mcpctl enable <name>          # enable a server
+mcpctl disable <name>         # disable a server
+mcpctl restart <name>         # restart a server (e.g. after updating a secret)
+mcpctl reload                 # reload config.toml live
+mcpctl daemon status          # inspect launchd agent state
+mcpctl clients [client]       # print client configuration snippets
+```
+
+Logs are stored in `~/.local/state/mcpctl/logs/daemon.log` (auto-rotated at 5 MiB), alongside `launchd.out` and `launchd.err`.
+
+## Troubleshooting
+
+- **Daemon not running (`mcpctl status` fails):** inspect `~/.local/state/mcpctl/logs/launchd.err`, then run `mcpctl daemon install`.
+- **Server `error`: `keychain ... not found`:** run `mcpctl secret set <service/account>` for the missing `keychain_env` reference.
+- **Server `error`: `executable file not found`:** verify the `command` path with `which npx` or `which uvx`.
+- **macOS reports app "is damaged" / "cannot be opened":** clear the quarantine flag with `xattr -dr com.apple.quarantine ~/Applications/mcpctl-tray.app`.
+- **Port `8765` already in use:** change `listen` under `[gateway]` in `~/.config/mcpctl/config.toml`, run `mcpctl daemon install`, and refresh client URLs via `mcpctl clients`.
+
+## Uninstall
 
 ```sh
 mcpctl daemon uninstall
 rm -rf ~/.local/bin/mcpctl ~/Applications/mcpctl-tray.app ~/.local/state/mcpctl
-# tuỳ chọn: rm -rf ~/.config/mcpctl ; xoá các item "mcpctl/*" trong Keychain Access
+# Optional: remove config and Keychain entries
+# rm -rf ~/.config/mcpctl
+# Delete "mcpctl/*" items in Keychain Access
 ```
 
-Sau đó trả các client về cấu hình MCP cũ.
+Then restore your previous MCP client configs.
 
-## Xử lý sự cố
-
-- **`mcpctl status` báo daemon không chạy:** xem `launchd.err`, sau đó `mcpctl daemon install` lại.
-- **Server `error`, `keychain ... not found`:** chưa chạy `mcpctl secret set` cho ref đó.
-- **Server `error`, `executable file not found`:** `command` sai đường dẫn. Kiểm tra bằng `which npx` / `which uvx`.
-- **macOS báo app "is damaged" / "cannot be opened":** chạy `xattr -dr com.apple.quarantine` với file đã tải về.
-- **Cổng 8765 bị chiếm:** đổi `[gateway] listen`, chạy `mcpctl daemon install` lại rồi lấy snippet client mới.
-
-## Phát triển
+## Development
 
 ```sh
-make test     # go test -race ./...
-make lint     # go vet + gofmt
-make release VERSION=v0.1.0   # tarball darwin arm64 + amd64 trong release/
+make test                       # go test -race ./...
+make lint                       # go vet + gofmt check
+make all app                    # build mcpctl + mcpctl-tray.app
+make release VERSION=v0.1.0     # build darwin arm64 + amd64 tarballs & checksums.txt in release/
 ```
 
-Push tag `v*` thì GitHub Actions build và đăng release.
+Pushing a `v*` tag triggers GitHub Actions to run tests, build universal macOS release artifacts, and publish a GitHub Release automatically.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for guidelines.
+
+## License
+
+[MIT](LICENSE)

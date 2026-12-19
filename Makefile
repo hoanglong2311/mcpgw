@@ -36,7 +36,7 @@ release:
 	for arch in arm64 amd64; do \
 		$(MAKE) clean && $(MAKE) build app GOARCH=$$arch && \
 		mkdir -p release/mcpctl_$(VERSION)_darwin_$$arch && \
-		cp -R bin/mcpctl $(APP) config.example.toml README.md release/mcpctl_$(VERSION)_darwin_$$arch/ && \
+		cp -R bin/mcpctl $(APP) config.example.toml README.md README.vi.md LICENSE release/mcpctl_$(VERSION)_darwin_$$arch/ && \
 		tar -C release -czf release/mcpctl_$(VERSION)_darwin_$$arch.tar.gz mcpctl_$(VERSION)_darwin_$$arch || exit 1; \
 	done
 	cd release && shasum -a 256 *.tar.gz > checksums.txt
