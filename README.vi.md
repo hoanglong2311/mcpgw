@@ -14,6 +14,10 @@ Khai báo mỗi MCP server stdio một lần duy nhất, lưu token trong macOS 
 
 [English](README.md) · **Tiếng Việt**
 
+<br/>
+
+<img src="docs/tray-menu.svg" alt="Giao diện menu bar mcpctl-tray trên macOS" width="680"/>
+
 </div>
 
 ---
@@ -74,7 +78,15 @@ flowchart LR
 
 ## Cài đặt
 
-### Cách 1 — tải bản release (khuyến nghị, không cần Go)
+### Cách 1 — Homebrew (khuyến nghị)
+
+```sh
+brew install hoanglong2311/tap/mcpctl
+```
+
+Cài sẵn cả `mcpctl` CLI và `mcpctl-tray.app` (vào `/Applications`), đồng thời tự động bỏ cờ quarantine.
+
+### Cách 2 — tải bản release (không cần Go hay Homebrew)
 
 Tải `mcpctl_<version>_darwin_arm64.tar.gz` (Apple Silicon) hoặc `..._darwin_amd64.tar.gz` (Intel) từ [Releases](https://github.com/hoanglong2311/mcpgw/releases):
 
@@ -86,16 +98,16 @@ install -m 755 mcpctl ~/.local/bin/mcpctl
 cp -R mcpctl-tray.app ~/Applications/
 ```
 
-### Cách 2 — `go install`
+### Cách 3 — `go install`
 
 ```sh
 go install github.com/hoanglong2311/mcpgw/cmd/mcpctl@latest        # vào $(go env GOPATH)/bin, thường là ~/go/bin
 go install github.com/hoanglong2311/mcpgw/cmd/mcpctl-tray@latest   # menu bar, tuỳ chọn
 ```
 
-Cách này chỉ ra binary, không có file config mẫu (lấy config ở bước Setup). `mcpctl-tray` cài theo cách này là binary trần, không có `.app`, nên không dùng được **Start at login**. Muốn có mục đó thì lấy `mcpctl-tray.app` từ bản release (Cách 1). Nếu `mcpctl` báo `command not found`, thêm `export PATH="$HOME/go/bin:$PATH"` vào `~/.zshrc`.
+Cách này chỉ ra binary, không có file config mẫu (lấy config ở bước Setup). `mcpctl-tray` cài theo cách này là binary trần, không có `.app`, nên không dùng được **Start at login**. Muốn có mục đó thì lấy `mcpctl-tray.app` từ Homebrew (Cách 1) hoặc bản release (Cách 2). Nếu `mcpctl` báo `command not found`, thêm `export PATH="$HOME/go/bin:$PATH"` vào `~/.zshrc`.
 
-### Cách 3 — build từ source
+### Cách 4 — build từ source
 
 ```sh
 git clone https://github.com/hoanglong2311/mcpgw.git && cd mcpgw
@@ -243,8 +255,9 @@ Sau khi mọi client đã chạy ổn qua gateway: xoá token inline còn sót t
 Đây là icon trên menu bar để xem và điều khiển gateway, khỏi phải mở terminal. Tray chỉ là giao diện, nói chuyện với daemon qua control socket. Tắt tray thì gateway **vẫn chạy**.
 
 ```sh
-open ~/Applications/mcpctl-tray.app      # cài theo Cách 1 hoặc make install-app
-~/go/bin/mcpctl-tray &                   # cài theo Cách 2 (go install)
+open /Applications/mcpctl-tray.app       # cài qua Homebrew (Cách 1)
+open ~/Applications/mcpctl-tray.app      # cài qua Release hoặc make install-app
+~/go/bin/mcpctl-tray &                   # cài qua go install
 ```
 
 Bật **Start at login** ngay trong menu để lần sau tự mở (cần bản `.app`, macOS 13+). Nếu macOS báo app "is damaged" thì chạy `xattr -dr com.apple.quarantine ~/Applications/mcpctl-tray.app`.
@@ -277,7 +290,10 @@ Log: `~/.local/state/mcpctl/logs/daemon.log` (xoay vòng 5 MiB), `launchd.out` /
 
 ```sh
 mcpctl daemon uninstall
-rm -rf ~/.local/bin/mcpctl ~/Applications/mcpctl-tray.app ~/.local/state/mcpctl
+brew uninstall --cask mcpctl             # nếu cài qua Homebrew
+# Hoặc nếu cài thủ công:
+# rm -rf ~/.local/bin/mcpctl ~/Applications/mcpctl-tray.app
+rm -rf ~/.local/state/mcpctl
 # tuỳ chọn: rm -rf ~/.config/mcpctl ; xoá các item "mcpctl/*" trong Keychain Access
 ```
 

@@ -14,6 +14,10 @@ Declare every stdio MCP server once, keep secrets in macOS Keychain, and share a
 
 **English** · [Tiếng Việt](README.vi.md)
 
+<br/>
+
+<img src="docs/tray-menu.svg" alt="mcpctl-tray macOS menu bar preview" width="680"/>
+
 </div>
 
 ---
@@ -83,7 +87,15 @@ flowchart LR
 
 ## Installation
 
-### Option 1 — Prebuilt Release (recommended, no Go required)
+### Option 1 — Homebrew (recommended)
+
+```sh
+brew install hoanglong2311/tap/mcpctl
+```
+
+Installs both the `mcpctl` CLI binary and `mcpctl-tray.app` (into `/Applications`), and clears the quarantine attribute automatically.
+
+### Option 2 — Prebuilt Release (no Go or Homebrew required)
 
 Download `mcpctl_<version>_darwin_arm64.tar.gz` (Apple Silicon) or `mcpctl_<version>_darwin_amd64.tar.gz` (Intel) from [Releases](https://github.com/hoanglong2311/mcpgw/releases):
 
@@ -95,16 +107,16 @@ install -m 755 mcpctl ~/.local/bin/mcpctl
 cp -R mcpctl-tray.app ~/Applications/
 ```
 
-### Option 2 — `go install`
+### Option 3 — `go install`
 
 ```sh
 go install github.com/hoanglong2311/mcpgw/cmd/mcpctl@latest
 go install github.com/hoanglong2311/mcpgw/cmd/mcpctl-tray@latest   # optional menu bar binary
 ```
 
-> `go install` installs standalone binaries into `$(go env GOPATH)/bin` (usually `~/go/bin`) without `config.example.toml` or the `.app` bundle. To use **Start at login** in the menu bar app, install `mcpctl-tray.app` from Option 1 or Option 3. If `mcpctl` is not found, add `export PATH="$HOME/go/bin:$PATH"` to `~/.zshrc`.
+> `go install` installs standalone binaries into `$(go env GOPATH)/bin` (usually `~/go/bin`) without `config.example.toml` or the `.app` bundle. To use **Start at login** in the menu bar app, install `mcpctl-tray.app` from Option 1, 2, or 4. If `mcpctl` is not found, add `export PATH="$HOME/go/bin:$PATH"` to `~/.zshrc`.
 
-### Option 3 — Build from source
+### Option 4 — Build from source
 
 ```sh
 git clone https://github.com/hoanglong2311/mcpgw.git && cd mcpgw
@@ -257,8 +269,9 @@ Paste the output of `mcpctl clients claude-desktop` into `mcpServers` inside `~/
 `mcpctl-tray` gives you a macOS menu bar UI to monitor and control the gateway without opening a terminal. It talks to the daemon over the local control socket — quitting the tray **does not** stop the gateway.
 
 ```sh
-open ~/Applications/mcpctl-tray.app   # installed via Option 1 or `make install-app`
-~/go/bin/mcpctl-tray &                # installed via Option 2 (`go install`)
+open /Applications/mcpctl-tray.app    # installed via Homebrew (Option 1)
+open ~/Applications/mcpctl-tray.app   # installed via Release or `make install-app`
+~/go/bin/mcpctl-tray &                # installed via `go install`
 ```
 
 Enable **Start at login** directly in the menu (requires the `.app` bundle on macOS 13+).
@@ -301,7 +314,10 @@ Logs are stored in `~/.local/state/mcpctl/logs/daemon.log` (auto-rotated at 5 Mi
 
 ```sh
 mcpctl daemon uninstall
-rm -rf ~/.local/bin/mcpctl ~/Applications/mcpctl-tray.app ~/.local/state/mcpctl
+brew uninstall --cask mcpctl          # if installed via Homebrew
+# Or if installed manually:
+# rm -rf ~/.local/bin/mcpctl ~/Applications/mcpctl-tray.app
+rm -rf ~/.local/state/mcpctl
 # Optional: remove config and Keychain entries
 # rm -rf ~/.config/mcpctl
 # Delete "mcpctl/*" items in Keychain Access
