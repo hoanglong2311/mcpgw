@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/icon.svg" alt="mcpctl icon" width="84"/>
+
 # mcpctl
 
 **One local MCP gateway for all your AI coding clients on macOS.**

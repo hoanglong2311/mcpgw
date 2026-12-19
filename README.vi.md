@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/icon.svg" alt="mcpctl icon" width="84"/>
+
 # mcpctl
 
 **Một cổng MCP local dùng chung cho mọi AI coding client trên macOS.**

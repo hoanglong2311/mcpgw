@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="iconBg" x1="20" y1="16" x2="236" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <radialGradient id="iconGlow" cx="0.5" cy="0.45" r="0.55">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hubGrad" x1="96" y1="96" x2="160" y2="160" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- macOS squircle base -->
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#iconBg)"/>
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#iconGlow)"/>
+  <rect x="13" y="13" width="230" height="230" rx="51" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>
+
+  <!-- Connection spokes -->
+  <g stroke="#94A3B8" stroke-opacity="0.7" stroke-width="10" stroke-linecap="round">
+    <line x1="74" y1="78" x2="112" y2="114"/>
+    <line x1="182" y1="78" x2="144" y2="114"/>
+    <line x1="74" y1="178" x2="112" y2="142"/>
+    <line x1="182" y1="178" x2="144" y2="142"/>
+  </g>
+
+  <!-- Outer nodes (clients / upstreams) -->
+  <g fill="#F8FAFC">
+    <circle cx="68" cy="72" r="17"/>
+    <circle cx="188" cy="72" r="17"/>
+    <circle cx="68" cy="184" r="17"/>
+    <circle cx="188" cy="184" r="17"/>
+  </g>
+
+  <!-- Center gateway hub -->
+  <circle cx="128" cy="128" r="32" fill="url(#hubGrad)"/>
+  <circle cx="128" cy="128" r="32" stroke="#E0F2FE" stroke-opacity="0.5" stroke-width="3"/>
+  <circle cx="128" cy="128" r="11" fill="#F8FAFC"/>
+</svg>
