@@ -24,3 +24,43 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" release/*.tar.gz release/checksums.txt --generate-notes --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Update Homebrew tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN secret is not set; skipping Homebrew tap update."
+            exit 0
+          fi
+
+          VERSION="${GITHUB_REF_NAME#v}"
+          ARM64_SHA="$(awk '/_darwin_arm64\.tar\.gz$/ {print $1}' release/checksums.txt)"
+          AMD64_SHA="$(awk '/_darwin_amd64\.tar\.gz$/ {print $1}' release/checksums.txt)"
+          if [ -z "$ARM64_SHA" ] || [ -z "$AMD64_SHA" ]; then
+            echo "Failed to extract darwin arm64/amd64 checksums from release/checksums.txt" >&2
+            exit 1
+          fi
+
+          TAP_DIR="$(mktemp -d)"
+          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/hoanglong2311/homebrew-tap.git" "$TAP_DIR"
+
+          VERSION="$VERSION" ARM64_SHA="$ARM64_SHA" AMD64_SHA="$AMD64_SHA" ruby -e '
+            path = ARGV[0]
+            content = File.read(path)
+            content.sub!(/version "[^"]+"/, %Q(version "#{ENV.fetch("VERSION")}")) || abort("version line not found")
+            content.sub!(
+              /sha256 arm:\s+"[^"]+",\n\s+intel:\s+"[^"]+"/,
+              %Q(sha256 arm:   "#{ENV.fetch("ARM64_SHA")}",\n         intel: "#{ENV.fetch("AMD64_SHA")}")
+            ) || abort("sha256 block not found")
+            File.write(path, content)
+          ' "$TAP_DIR/Casks/mcpctl.rb"
+
+          ruby -c "$TAP_DIR/Casks/mcpctl.rb"
+
+          git -C "$TAP_DIR" config user.name "github-actions[bot]"
+          git -C "$TAP_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$TAP_DIR" add Casks/mcpctl.rb
+          if ! git -C "$TAP_DIR" diff --cached --quiet; then
+            git -C "$TAP_DIR" commit -m "chore: bump mcpctl to v${VERSION}"
+            git -C "$TAP_DIR" push origin main
+          fi

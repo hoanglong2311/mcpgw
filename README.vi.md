@@ -286,6 +286,25 @@ mcpctl daemon status
 
 Log: `~/.local/state/mcpctl/logs/daemon.log` (xoay vòng 5 MiB), `launchd.out` / `launchd.err` nằm cùng thư mục.
 
+## Cập nhật
+
+**Homebrew:**
+
+```sh
+brew upgrade --cask mcpctl
+mcpctl daemon install   # restart LaunchAgent để nạp binary mới
+```
+
+**`go install`:**
+
+```sh
+go install github.com/hoanglong2311/mcpgw/cmd/mcpctl@latest
+go install github.com/hoanglong2311/mcpgw/cmd/mcpctl-tray@latest   # tuỳ chọn
+mcpctl daemon install
+```
+
+**Bản release tải tay:** tải tarball mới từ [Releases](https://github.com/hoanglong2311/mcpgw/releases), ghi đè `~/.local/bin/mcpctl` và `~/Applications/mcpctl-tray.app`, chạy `xattr -dr com.apple.quarantine`, rồi chạy `mcpctl daemon install`.
+
 ## Gỡ cài đặt
 
 ```sh
@@ -315,7 +334,7 @@ make lint     # go vet + gofmt
 make release VERSION=v0.1.0   # tarball darwin arm64 + amd64 trong release/
 ```
 
-Push tag `v*` thì GitHub Actions build và đăng release. Xem thêm [CONTRIBUTING.md](CONTRIBUTING.md) và [SECURITY.md](SECURITY.md).
+Push tag `v*` thì GitHub Actions tự động chạy test, build, đăng GitHub Release và (khi đã cấu hình secret `HOMEBREW_TAP_TOKEN`) tự cập nhật `hoanglong2311/homebrew-tap`. Xem thêm [CONTRIBUTING.md](CONTRIBUTING.md) và [SECURITY.md](SECURITY.md).
 
 ## Giấy phép
 

@@ -310,6 +310,25 @@ Logs are stored in `~/.local/state/mcpctl/logs/daemon.log` (auto-rotated at 5 Mi
 - **macOS reports app "is damaged" / "cannot be opened":** clear the quarantine flag with `xattr -dr com.apple.quarantine ~/Applications/mcpctl-tray.app`.
 - **Port `8765` already in use:** change `listen` under `[gateway]` in `~/.config/mcpctl/config.toml`, run `mcpctl daemon install`, and refresh client URLs via `mcpctl clients`.
 
+## Upgrade
+
+**Homebrew:**
+
+```sh
+brew upgrade --cask mcpctl
+mcpctl daemon install   # restart the launchd agent with the new binary
+```
+
+**`go install`:**
+
+```sh
+go install github.com/hoanglong2311/mcpgw/cmd/mcpctl@latest
+go install github.com/hoanglong2311/mcpgw/cmd/mcpctl-tray@latest   # optional
+mcpctl daemon install
+```
+
+**Prebuilt Release:** download the latest tarball from [Releases](https://github.com/hoanglong2311/mcpgw/releases), replace `~/.local/bin/mcpctl` and `~/Applications/mcpctl-tray.app`, clear quarantine with `xattr -dr com.apple.quarantine`, then run `mcpctl daemon install`.
+
 ## Uninstall
 
 ```sh
@@ -334,7 +353,7 @@ make all app                    # build mcpctl + mcpctl-tray.app
 make release VERSION=v0.1.0     # build darwin arm64 + amd64 tarballs & checksums.txt in release/
 ```
 
-Pushing a `v*` tag triggers GitHub Actions to run tests, build universal macOS release artifacts, and publish a GitHub Release automatically.
+Pushing a `v*` tag triggers GitHub Actions to run tests, build macOS release artifacts, publish a GitHub Release, and (when `HOMEBREW_TAP_TOKEN` is configured) automatically bump `hoanglong2311/homebrew-tap`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for guidelines.
 
