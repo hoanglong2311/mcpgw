@@ -11,6 +11,7 @@ Declare every stdio MCP server once, keep secrets in macOS Keychain, and share a
 [![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Platform](https://img.shields.io/badge/macOS-13%2B-000000?logo=apple&logoColor=white)](#requirements)
 [![License](https://img.shields.io/github/license/hoanglong2311/mcpgw)](LICENSE)
+[![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/mcpctl)
 
 **English** · [Tiếng Việt](README.vi.md)
 

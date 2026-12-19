@@ -11,6 +11,7 @@ Khai báo mỗi MCP server stdio một lần duy nhất, lưu token trong macOS 
 [![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Platform](https://img.shields.io/badge/macOS-13%2B-000000?logo=apple&logoColor=white)](#yêu-cầu)
 [![License](https://img.shields.io/github/license/hoanglong2311/mcpgw)](LICENSE)
+[![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/mcpctl)
 
 [English](README.md) · **Tiếng Việt**
 
